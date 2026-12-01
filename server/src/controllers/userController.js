@@ -69,7 +69,8 @@ exports.inviteUser = async (req, res) => {
     const company = await prisma.company.findUnique({ where: { id: req.user.companyId } });
     const companyName = company ? company.name : 'your company';
     
-    const setupLink = `http://localhost:3000/setup-account?token=${setupToken}&email=${encodeURIComponent(email)}`;
+    const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/+$/, '');
+    const setupLink = `${frontendUrl}/setup-account?token=${setupToken}&email=${encodeURIComponent(email)}`;
 
     const emailSent = await sendEmail({
       to: email,

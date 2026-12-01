@@ -150,6 +150,7 @@ export function MaterialRequestProvider({ children }) {
         createMaterialRequest,
         updateRequestStatus,
         getRequirement,
+        refreshData: fetchRequirements,
         REQUEST_STATUSES
       }}
     >

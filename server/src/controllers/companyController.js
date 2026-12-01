@@ -65,7 +65,8 @@ exports.registerCompany = async (req, res, next) => {
       return newCompany;
     }, { timeout: 20000 });
 
-    const verifyLink = `http://localhost:3000/verify-email?token=${verificationToken}&email=${encodeURIComponent(email)}`;
+    const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/+$/, '');
+    const verifyLink = `${frontendUrl}/verify-email?token=${verificationToken}&email=${encodeURIComponent(email)}`;
       await sendVerificationEmail(email, companyName, verifyLink);
 
       res.status(201).json({ message: 'Registration submitted for review', company: result });

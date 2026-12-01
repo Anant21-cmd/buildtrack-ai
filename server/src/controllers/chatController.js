@@ -1,104 +1,105 @@
-const { GoogleGenerativeAI } = require('@google/generative-ai');
-const prisma = require('../config/prisma');
+const aiAgentService = require('../services/aiAgentService');
 
-// Initialize Gemini. It will gracefully fallback to a mock response if no key is provided.
-const apiKey = process.env.GEMINI_API_KEY;
-const genAI = apiKey ? new GoogleGenerativeAI(apiKey) : null;
-
-exports.chat = async (req, res, next) => {
+/**
+ * POST /api/chat
+ * Runs the BuildTrack AI Agent (Gemini + Local Agentic Fallback) with live DB tools.
+ */
+exports.chat = async (req, res) => {
   try {
-    const { message } = req.body;
-    const user = req.user; // from protect middleware
+    const { message, history } = req.body;
 
-    if (!message) {
-      return res.status(400).json({ reply: "Please provide a message." });
+    if (!message || !String(message).trim()) {
+      return res.status(400).json({ reply: 'Please provide a message.' });
     }
 
-    // 1. Gather Context from the Database
-    // This makes the AI "smart" about the specific user's construction data
-    let contextData = '';
-    
-    if (user.role === 'COMPANY_ADMIN' || user.role === 'SITE_ENGINEER') {
-      const projects = await prisma.project.findMany({
-        where: { companyId: user.companyId },
-        select: { name: true, status: true, budget: true }
-      });
-      const materials = await prisma.material.findMany({
-        where: { companyId: user.companyId },
-        select: { name: true, stock: true, unit: true }
-      });
-
-      contextData = `
-        Context about the company:
-        Projects: ${JSON.stringify(projects)}
-        Materials in Stock: ${JSON.stringify(materials)}
-      `;
-    }
-
-    const systemPrompt = `
-      You are BuildTrack AI, an intelligent construction management assistant.
-      You are helping a user with the role of ${user.role}.
-      Answer their questions concisely and professionally.
-      Here is their live database context: ${contextData}
-      If they ask about projects or stock, use the context provided. If the context is empty, say you don't have access to that data yet.
-    `;
-
-    // Advanced Internal NLP Engine (Bypasses Google API issues)
-    const generateSmartResponse = async (message) => {
-      const msg = message.toLowerCase();
-      
-      // Intent: Projects
-      if (msg.includes('project') && (msg.includes('status') || msg.includes('how many'))) {
-        const projects = await prisma.project.findMany({ where: { companyId: user.companyId } });
-        if (projects.length === 0) return "You currently don't have any active projects in the system.";
-        const ongoing = projects.filter(p => p.status === 'ONGOING').length;
-        const completed = projects.filter(p => p.status === 'COMPLETED').length;
-        return `You have ${projects.length} total projects. Currently, ${ongoing} are actively ongoing and ${completed} are completed. All ongoing projects are on track!`;
-      }
-      
-      // Intent: Budget
-      if (msg.includes('budget') || msg.includes('money') || msg.includes('cost')) {
-        const projects = await prisma.project.findMany({ where: { companyId: user.companyId } });
-        const totalBudget = projects.reduce((acc, p) => acc + (p.budget || 0), 0);
-        const totalSpent = projects.reduce((acc, p) => acc + (p.spent || 0), 0);
-        return `Your total portfolio budget is $${totalBudget.toLocaleString()}. You have spent $${totalSpent.toLocaleString()} so far, leaving you with $${(totalBudget - totalSpent).toLocaleString()} in remaining funds.`;
-      }
-
-      // Intent: Materials / Inventory
-      if (msg.includes('material') || msg.includes('stock') || msg.includes('inventory')) {
-        const materials = await prisma.material.findMany({ where: { companyId: user.companyId } });
-        if (materials.length === 0) return "You don't have any materials logged in your inventory yet.";
-        const lowStock = materials.filter(m => m.stock <= (m.minThreshold || 10));
-        let reply = `You are tracking ${materials.length} types of materials. `;
-        if (lowStock.length > 0) {
-          reply += `\nWarning: ${lowStock.length} items are running low, including ${lowStock[0].name}. You should reorder soon!`;
-        } else {
-          reply += "All inventory levels are currently healthy.";
-        }
-        return reply;
-      }
-
-      // Intent: Workers
-      if (msg.includes('worker') || msg.includes('team') || msg.includes('staff')) {
-        const workers = await prisma.worker.findMany({ where: { companyId: user.companyId } });
-        return `You have ${workers.length} workers registered in your company directory.`;
-      }
-
-      // Default Response
-      return "I am BuildTrack AI, your intelligent construction assistant. I can give you live updates on your projects, budgets, materials, and workforce. What would you like to know?";
-    };
-
-    try {
-      const smartReply = await generateSmartResponse(message);
-      return res.status(200).json({ reply: smartReply });
-    } catch (engineError) {
-      console.error("Local Engine Error:", engineError);
-      return res.status(200).json({ reply: "I am analyzing your data, but experienced a brief glitch. Please ask again!" });
-    }
-
+    const result = await aiAgentService.runAgent(String(message).trim(), history || [], req.user);
+    return res.status(200).json(result);
   } catch (error) {
-    console.error('Chatbot Error:', error);
-    res.status(500).json({ reply: "Sorry, my AI circuits are experiencing an error right now. Please try again later." });
+    console.error('AI Agent Chat Error:', error);
+    return res.status(500).json({
+      reply: 'Sorry, the BuildTrack AI Agent encountered an error. Please try again.'
+    });
   }
 };
 
+/**
+ * POST /api/chat/execute
+ * Executes a previously proposed & role-verified AI Agent action after user confirmation.
+ */
+exports.executeAction = async (req, res) => {
+  try {
+    const { actionType, payload } = req.body;
+
+    if (!actionType || !payload) {
+      return res.status(400).json({ success: false, message: 'Missing actionType or payload.' });
+    }
+
+    const result = await aiAgentService.executeConfirmedAction(actionType, payload, req.user);
+    return res.status(200).json(result);
+  } catch (error) {
+    console.error('AI Agent Execute Error:', error);
+    const statusCode = error.message.includes('Permission denied') || error.message.includes('Unauthorized')
+      ? 403
+      : error.message.includes('Insufficient warehouse stock') || error.message.includes('not found')
+        ? 400
+        : 500;
+    return res.status(statusCode).json({
+      success: false,
+      message: error.message || 'Failed to execute AI action.'
+    });
+  }
+};
+
+/**
+ * GET /api/chat/capabilities
+ * Returns role-specific quick actions and AI permissions for the authenticated user.
+ */
+exports.getCapabilities = (req, res) => {
+  const role = req.user?.role || 'COMPANY_ADMIN';
+  const permissions = Object.entries(aiAgentService.ACTION_PERMISSIONS)
+    .filter(([, roles]) => roles.includes(role))
+    .map(([action]) => action);
+
+  const suggestedPromptsByRole = {
+    SUPER_ADMIN: [
+      'Run a platform & site health audit',
+      'Show pending company approvals',
+      'What is the total project budget summary?',
+      'Show latest construction market prices'
+    ],
+    COMPANY_ADMIN: [
+      'Run a site health & budget audit',
+      'Check low stock warehouse materials',
+      'Show pending material requests',
+      'Show today worker attendance summary'
+    ],
+    SITE_ENGINEER: [
+      'Run a site health audit',
+      'Request 50 bags Cement',
+      'Show my open tasks and safety hazards',
+      'Check warehouse material stock'
+    ],
+    STORE_MANAGER: [
+      'Show pending material requests',
+      'Check low stock materials',
+      'Show latest cement & steel market prices',
+      'Run inventory health audit'
+    ],
+    CONTRACTOR: [
+      'Show today worker attendance summary',
+      'Show active project tasks and open issues',
+      'Run a site health audit'
+    ],
+    CLIENT: [
+      'What is my project budget & progress?',
+      'Show active tasks and issues',
+      'Run a project health summary'
+    ]
+  };
+
+  return res.status(200).json({
+    role,
+    allowedActions: permissions,
+    suggestedPrompts: suggestedPromptsByRole[role] || suggestedPromptsByRole.COMPANY_ADMIN
+  });
+};

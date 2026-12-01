@@ -63,7 +63,6 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
           { label: 'Company Approvals', path: '/super-admin/pending-approvals', icon: CheckSquare, badge: pendingCount > 0 ? pendingCount.toString() : undefined },
           { label: 'All Companies', path: '/super-admin/companies', icon: Building2 },
           { label: 'Platform Users', path: '/super-admin/users', icon: Users },
-          { label: 'Material Requests', path: '/materials/requests', icon: Package },
           { label: 'System Reports', path: '/super-admin/reports', icon: FileText },
           { label: 'Platform Settings', path: '/super-admin/settings', icon: Settings }
         ];
@@ -116,7 +115,6 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
         return [
           { label: 'Dashboard', path: '/company-admin/dashboard', icon: LayoutDashboard },
           { label: 'Projects', path: '/projects', icon: Briefcase },
-          { label: 'Material Requests', path: '/materials/requests', icon: Package },
           { label: 'Team Management', path: '/team-management', icon: Users },
           { label: 'Company Settings', path: '/settings', icon: Settings }
         ];

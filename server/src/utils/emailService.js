@@ -51,13 +51,14 @@ const sendEmail = async (to, subject, htmlContent) => {
 };
 
 exports.sendApprovalEmail = async (to, companyName) => {
+  const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/+$/, '');
   const html = `
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e2e8f0; border-radius: 10px;">
       <h2 style="color: #059669;">Welcome to BuildTrack AI, ${companyName}!</h2>
       <p style="color: #475569; font-size: 16px;">Great news! Your company registration has been reviewed and <strong>APPROVED</strong> by the platform administrators.</p>
       <p style="color: #475569; font-size: 16px;">You can now log in to the BuildTrack AI Platform and start managing your construction projects, teams, and materials.</p>
       <div style="margin: 30px 0;">
-        <a href="http://localhost:3000/login" style="background-color: #1e3a8a; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold;">Login to Dashboard</a>
+        <a href="${frontendUrl}/login" style="background-color: #1e3a8a; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold;">Login to Dashboard</a>
       </div>
       <p style="color: #94a3b8; font-size: 14px;">If you have any questions, please contact support.</p>
     </div>
