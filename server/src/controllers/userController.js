@@ -5,8 +5,13 @@ const sendEmail = require('../utils/sendEmail');
 
 exports.getAllUsers = async (req, res) => {
   try {
+    if (req.user?.role !== 'SUPER_ADMIN' && !req.user?.companyId) {
+      return res.status(403).json({ success: false, message: 'Must belong to a company to list users.' });
+    }
+
+    const where = req.user?.role === 'SUPER_ADMIN' ? {} : { companyId: req.user.companyId };
     const users = await prisma.user.findMany({
-      where: req.user?.companyId ? { companyId: req.user.companyId } : {},
+      where,
       include: {
         company: true
       },
@@ -28,12 +33,24 @@ exports.getAllUsers = async (req, res) => {
   }
 };
 
+const ALLOWED_INVITE_ROLES = new Set([
+  'COMPANY_ADMIN',
+  'SITE_ENGINEER',
+  'STORE_MANAGER',
+  'CONTRACTOR',
+  'CLIENT'
+]);
+
 exports.inviteUser = async (req, res) => {
   try {
     const { name, email, role } = req.body;
-    
-    if (!req.user || !req.user.companyId) {
+
+    if (!req.user || !['COMPANY_ADMIN', 'SUPER_ADMIN'].includes(req.user.role) || !req.user.companyId) {
       return res.status(403).json({ success: false, message: 'Only company admins can invite users.' });
+    }
+
+    if (!ALLOWED_INVITE_ROLES.has(role)) {
+      return res.status(400).json({ success: false, message: 'Invalid or disallowed role for invitation.' });
     }
 
     // Check if user exists

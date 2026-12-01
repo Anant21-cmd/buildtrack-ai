@@ -9,11 +9,24 @@ const app = express();
 const PORT = process.env.PORT || 5000;
 
 const path = require('path');
+const {
+  securityHeaders,
+  getCorsOptions,
+  authLimiter,
+  aiLimiter,
+  apiLimiter
+} = require('./middleware/securityMiddleware');
 
-// Global Middleware
-app.use(cors());
-app.use(express.json({ limit: '50mb' }));
-app.use(express.urlencoded({ limit: '50mb', extended: true }));
+// Trust first reverse proxy (Render/Nginx/Vercel) for accurate client IP rate limiting
+app.set('trust proxy', 1);
+app.disable('x-powered-by');
+
+// Global Security & Parsing Middleware
+app.use(securityHeaders);
+app.use(cors(getCorsOptions()));
+app.use(express.json({ limit: '10mb' }));
+app.use(express.urlencoded({ limit: '10mb', extended: true }));
+app.use('/api', apiLimiter);
 
 // Serve uploaded files statically
 app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
@@ -34,14 +47,15 @@ app.get('/', (req, res) => {
   res.send('Kreo Server is Active. Access API endpoints via /api');
 });
 
-// Authentication Routes
+// Authentication Routes (rate limited)
 const authRoutes = require('./routes/authRoutes');
-app.use('/api/auth', authRoutes);
+app.use('/api/auth', authLimiter, authRoutes);
 
 // Company Routes
 const companyRoutes = require('./routes/companyRoutes');
 const chatRoutes = require('./routes/chatRoutes');
-app.use('/api/chat', chatRoutes);
+app.use('/api/chat', aiLimiter, chatRoutes);
+app.use('/api/companies/register', authLimiter);
 app.use('/api/companies', companyRoutes);
 
 // Project Routes
@@ -110,6 +124,3 @@ app.listen(PORT, () => {
   console.log(`🩺 Health: http://localhost:${PORT}/api/health`);
   console.log(`=========================================`);
 });
-
-
-// Trigger restart

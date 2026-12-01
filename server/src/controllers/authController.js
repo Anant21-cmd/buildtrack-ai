@@ -3,12 +3,16 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const sendEmail = require('../utils/sendEmail');
 const { OAuth2Client } = require('google-auth-library');
+const { getJwtSecret } = require('../config/jwtConfig');
 
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID || 'placeholder-client-id.apps.googleusercontent.com');
 
-// 1. Seed initial Super Admin if not exists
+// 1. Seed initial Super Admin if not exists (disabled in production)
 exports.seedSuperAdmin = async (req, res, next) => {
   try {
+    if (process.env.NODE_ENV === 'production') {
+      return res.status(403).json({ message: 'Seed endpoint is disabled in production' });
+    }
     const existingAdmin = await prisma.user.findFirst({
       where: { role: 'SUPER_ADMIN' }
     });
@@ -76,7 +80,7 @@ exports.login = async (req, res, next) => {
     // Generate JWT (Expire in 30d if rememberMe, else 1d)
     const token = jwt.sign(
       { id: user.id, email: user.email, role: user.role, companyId: user.companyId },
-      process.env.JWT_SECRET || 'fallback-secret-key-for-dev',
+      getJwtSecret(),
       { expiresIn: rememberMe ? '30d' : '1d' }
     );
 
@@ -135,7 +139,7 @@ exports.googleLogin = async (req, res, next) => {
     // Generate App JWT
     const token = jwt.sign(
       { id: user.id, role: user.role, companyId: user.companyId },
-      process.env.JWT_SECRET || 'secret',
+      getJwtSecret(),
       { expiresIn: '1d' }
     );
 

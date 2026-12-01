@@ -1,4 +1,5 @@
 const jwt = require('jsonwebtoken');
+const { getJwtSecret } = require('../config/jwtConfig');
 
 exports.protect = (req, res, next) => {
   let token;
@@ -9,7 +10,7 @@ exports.protect = (req, res, next) => {
   if (!token) return res.status(401).json({ message: 'Not authorized, no token' });
 
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET || 'secret');
+    const decoded = jwt.verify(token, getJwtSecret());
     req.user = decoded; // { id, role, companyId }
     next();
   } catch (error) {
@@ -24,4 +25,3 @@ exports.superAdminOnly = (req, res, next) => {
     res.status(403).json({ message: 'Not authorized as Super Admin' });
   }
 };
-

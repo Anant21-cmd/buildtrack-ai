@@ -43,8 +43,10 @@ const DailyProgress = () => {
         const fileData = new FormData();
         files.forEach(f => fileData.append('media', f));
 
+        const token = localStorage.getItem('buildtrack_token') || localStorage.getItem('token');
         const uploadRes = await fetch('/api/upload', {
           method: 'POST',
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
           body: fileData
         });
         const uploadData = await uploadRes.json();
